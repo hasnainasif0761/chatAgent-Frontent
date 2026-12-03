@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
     ArrowLeft,
     Building2,
@@ -93,7 +93,6 @@ export default function BusinessDetailPage() {
                 <div className="no-print">
                     <AdminSidebar
                         activeTab="businesses"
-                        setActiveTab={handleSidebarTabChange}
                         onLogout={handleLogout}
                     />
                 </div>
@@ -142,7 +141,6 @@ export default function BusinessDetailPage() {
     const usedMessages = aiSetup.messagesUsed ?? business.messagesUsed ?? 0;
     const quotaLimit = aiSetup.usageLimit ?? business.usageLimit ?? 15;
     const quotaPercent = quotaLimit > 0 ? Math.min(100, Math.round((usedMessages / quotaLimit) * 100)) : 0;
-    console.log("Ya Quote ha",quotaLimit)
     return (
         <div className="flex min-h-screen bg-background text-foreground font-sans print:block print:bg-white print:text-black">
             <style>{`
@@ -169,6 +167,9 @@ export default function BusinessDetailPage() {
                         <div className="flex items-center gap-3">
                             <div>
                                 <div className="flex items-center gap-2.5 flex-wrap">
+                                    <Link to="/superadmin/businesses">
+                                    <button className='border px-4 py-1 rounded-xl bg-[#bb4d00] text-white text-[15px] cursor-pointer active:scale-95'>Go Back</button>
+                                    </Link>
                                     <h1 className="text-xl sm:text-2xl font-black tracking-tight">
                                         {business.businessName}
                                     </h1>
@@ -432,7 +433,7 @@ export default function BusinessDetailPage() {
                                                     <td className="p-3 text-right">
                                                         {item.slip ? (
                                                             <a
-                                                                href={`https://agentic-ai-website-driver.vercel.app/${item.slip}`}
+                                                                href={`https://chatbot-agent-frontent.vercel.app/${item.slip}`}
                                                                 target="_blank"
                                                                 rel="noreferrer"
                                                                 className="px-3 py-1 bg-primary text-primary-foreground rounded-lg font-bold text-[11px] hover:opacity-90"

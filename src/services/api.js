@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const API = axios.create({
-    baseURL:'https://agentic-ai-website-driver.vercel.app/api',
+    baseURL:'https://chatbot-agent-frontent.vercel.app/api',
 });
 
 API.interceptors.request.use(

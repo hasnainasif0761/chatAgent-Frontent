@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     RefreshCw,
     TrendingUp,
@@ -17,11 +17,29 @@ import { toast } from 'react-toastify';
 import API from '../services/api';
 import QuotaAlertBanner from '../components/QuotaAlertBanner';
 
-const PLANS = [
+const VALID_PLAN_SLUGS = ['free', 'basic', 'silver', 'golden'];
+
+const normalizePlanSlug = (rawValue, fallback = 'basic') => {
+    const cleaned = String(rawValue || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[-_\s]*plan$/i, '')
+        .trim();
+
+    if (VALID_PLAN_SLUGS.includes(cleaned)) {
+        return cleaned;
+    }
+
+    const matched = VALID_PLAN_SLUGS.find((slug) => cleaned.includes(slug));
+    return matched || fallback;
+};
+
+const FALLBACK_BILLING_PLANS = [
     {
         key: 'free',
         name: 'Free Starter',
         price: 0,
+        currency: 'USD',
         quota: 15,
         isUnlimited: false,
         days: 30,
@@ -32,6 +50,7 @@ const PLANS = [
         key: 'basic',
         name: 'Basic Plan',
         price: 29,
+        currency: 'USD',
         quota: 500,
         isUnlimited: false,
         days: 30,
@@ -42,6 +61,7 @@ const PLANS = [
         key: 'silver',
         name: 'Silver Growth',
         price: 79,
+        currency: 'USD',
         quota: 3000,
         isUnlimited: false,
         days: 30,
@@ -52,6 +72,7 @@ const PLANS = [
         key: 'golden',
         name: 'Golden Enterprise',
         price: 149,
+        currency: 'USD',
         quota: null,
         isUnlimited: true,
         days: 30,
@@ -60,34 +81,71 @@ const PLANS = [
     }
 ];
 
+const mapApiPlanToBillingCard = (plan, index) => {
+    const rawSlug = plan.slug || plan.key || plan.name || `plan-${index}`;
+    const fallbackSlug = VALID_PLAN_SLUGS[index] || 'basic';
+    const key = normalizePlanSlug(rawSlug, fallbackSlug);
+
+    const isUnlimited = Boolean(plan.isUnlimited ?? (key === 'golden' && !plan.quota));
+    const quota = isUnlimited ? null : Number(plan.quota ?? plan.messageQuota ?? 500);
+
+    return {
+        key,
+        name: plan.name || `${key.toUpperCase()} Plan`,
+        price: Number(plan.priceMonthly ?? plan.price ?? 0),
+        currency: plan.currency || 'USD',
+        quota,
+        isUnlimited,
+        days: Number(plan.days ?? plan.validityDays ?? 30),
+        rank: Number(plan.rank ?? VALID_PLAN_SLUGS.indexOf(key) ?? index),
+        description: plan.description || 'Configured subscription tier.'
+    };
+};
+
 export default function PlanBillingPage() {
+    const [plans, setPlans] = useState(FALLBACK_BILLING_PLANS);
     const [subscription, setSubscription] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    // Modal & Form State
     const [selectedPlan, setSelectedPlan] = useState(null);
     const [transactionId, setTransactionId] = useState('');
     const [slipFile, setSlipFile] = useState(null);
     const [slipNote, setSlipNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
-    const fetchStatus = async () => {
+    const fetchStatusAndPlans = useCallback(async () => {
         try {
             setLoading(true);
-            const res = await API.get('/upgrade/status');
-            if (res.data?.success) {
-                setSubscription(res.data.subscription);
+            const [statusRes, plansRes] = await Promise.allSettled([
+                API.get('upgrade/status'),
+                API.get('admin/plans')
+            ]);
+
+            if (statusRes.status === 'fulfilled' && statusRes.value.data?.success) {
+                setSubscription(statusRes.value.data.subscription);
+            } else if (statusRes.status === 'rejected') {
+                toast.error('Failed to load subscription details.');
             }
-        } catch (err) {
-            toast.error('Failed to load subscription details.');
+
+            if (plansRes.status === 'fulfilled') {
+                const rawList = Array.isArray(plansRes.value.data?.plans)
+                    ? plansRes.value.data.plans
+                    : Array.isArray(plansRes.value.data)
+                    ? plansRes.value.data
+                    : [];
+                const activeList = rawList.filter((p) => p && p.isActive !== false);
+                if (activeList.length > 0) {
+                    setPlans(activeList.map(mapApiPlanToBillingCard));
+                }
+            }
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
-        fetchStatus();
-    }, []);
+        fetchStatusAndPlans();
+    }, [fetchStatusAndPlans]);
 
     const openPlanModal = (plan) => {
         if (plan.key === 'free') return;
@@ -113,6 +171,8 @@ export default function PlanBillingPage() {
         e.preventDefault();
         if (!selectedPlan) return;
 
+        const cleanPlanKey = normalizePlanSlug(selectedPlan.key);
+
         if (!transactionId.trim()) {
             toast.error('Please enter Transaction ID.');
             return;
@@ -128,8 +188,8 @@ export default function PlanBillingPage() {
             let res;
             if (slipFile) {
                 const formData = new FormData();
-                formData.append('targetPlanType', selectedPlan.key);
-                formData.append('planType', selectedPlan.key);
+                formData.append('targetPlanType', cleanPlanKey);
+                formData.append('planType', cleanPlanKey);
                 formData.append('transactionId', transactionId.trim());
                 formData.append('paymentSlip', slipFile);
                 if (slipNote.trim()) {
@@ -140,8 +200,8 @@ export default function PlanBillingPage() {
                 });
             } else {
                 res = await API.post('/upgrade/resubscribe-or-upgrade', {
-                    targetPlanType: selectedPlan.key,
-                    planType: selectedPlan.key,
+                    targetPlanType: cleanPlanKey,
+                    planType: cleanPlanKey,
                     transactionId: transactionId.trim(),
                     paymentSlip: slipNote.trim()
                 });
@@ -152,7 +212,7 @@ export default function PlanBillingPage() {
                     res.data.message || 'Plan request submitted! Status is now Pending Approval.'
                 );
                 closePlanModal();
-                await fetchStatus();
+                await fetchStatusAndPlans();
             }
         } catch (err) {
             toast.error(err.response?.data?.message || 'Could not submit plan request.');
@@ -161,8 +221,11 @@ export default function PlanBillingPage() {
         }
     };
 
-    const currentPlanKey = subscription?.planType || 'free';
-    const currentPlanObj = PLANS.find((p) => p.key === currentPlanKey) || PLANS[0];
+    const currentPlanKey = normalizePlanSlug(subscription?.planType || 'free', 'free');
+    const currentPlanObj = useMemo(
+        () => plans.find((p) => p.key === currentPlanKey) || plans[0] || FALLBACK_BILLING_PLANS[0],
+        [plans, currentPlanKey]
+    );
     const isCurrentUnlimited = Boolean(subscription?.isUnlimited) || currentPlanKey === 'golden';
     const isPendingApproval = subscription?.planStatus === 'pending_approval';
 
@@ -188,7 +251,6 @@ export default function PlanBillingPage() {
     return (
         <div className="min-h-screen bg-background text-foreground p-6 md:p-8 font-sans">
             <div className="max-w-6xl mx-auto space-y-6">
-                {/* Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
                     <div>
                         <h1 className="text-2xl font-black tracking-tight">Plan & Billing</h1>
@@ -198,7 +260,7 @@ export default function PlanBillingPage() {
                     </div>
                     <button
                         type="button"
-                        onClick={fetchStatus}
+                        onClick={fetchStatusAndPlans}
                         className="px-3.5 py-2 rounded-xl bg-card border border-border hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer self-start sm:self-auto"
                     >
                         <RefreshCw className="w-3.5 h-3.5 text-amber-500" />
@@ -206,7 +268,6 @@ export default function PlanBillingPage() {
                     </button>
                 </div>
 
-                {/* Pending Approval Notice */}
                 {isPendingApproval && (
                     <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex items-start gap-3">
                         <Clock className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
@@ -221,7 +282,6 @@ export default function PlanBillingPage() {
                     </div>
                 )}
 
-                {/* Persistent Quota / Expiry Alert Banner */}
                 <QuotaAlertBanner subscription={subscription} billingPath="/dashboard/plans" />
 
                 {loading ? (
@@ -231,7 +291,6 @@ export default function PlanBillingPage() {
                     </div>
                 ) : (
                     <>
-                        {/* Current Quota & Validity Summary */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                             <div className="bg-card border border-border p-4 rounded-2xl">
                                 <div className="text-[11px] font-bold uppercase text-muted-foreground">
@@ -308,14 +367,11 @@ export default function PlanBillingPage() {
                             </div>
                         </div>
 
-                        {/* Plans Grid */}
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                            {PLANS.map((plan) => {
+                            {plans.map((plan) => {
                                 const isFree = plan.key === 'free';
                                 const isCurrentPlan = plan.key === currentPlanKey;
                                 const isHigherPlan = plan.rank > currentPlanObj.rank;
-
-                                // Free hamesha disabled; baqi sab paid plans (Basic, Silver, Golden) select/resubscribe/upgrade ho sakte hain
                                 const isDisabled = isFree || isPendingApproval;
 
                                 let buttonLabel = 'Select Plan';
@@ -356,7 +412,8 @@ export default function PlanBillingPage() {
                                             </div>
 
                                             <div className="text-2xl font-black">
-                                                ${plan.price}
+                                                {plan.currency === 'PKR' ? 'Rs ' : '$'}
+                                                {plan.price}
                                                 <span className="text-xs font-semibold text-muted-foreground">
                                                     {' '}
                                                     / {plan.days} days
@@ -425,7 +482,6 @@ export default function PlanBillingPage() {
                             })}
                         </div>
 
-                        {/* Subscription & Quota History */}
                         {subscription?.subscriptionLogs?.length > 0 && (
                             <div className="bg-card border border-border rounded-2xl p-5 space-y-3">
                                 <div className="flex items-center gap-2 text-xs font-black uppercase text-foreground">
@@ -456,7 +512,6 @@ export default function PlanBillingPage() {
                 )}
             </div>
 
-            {/* Plan Resubscribe / Upgrade / Switch Form Modal */}
             {selectedPlan && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
                     <div className="bg-card border border-border w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-5">
@@ -480,12 +535,12 @@ export default function PlanBillingPage() {
                             </button>
                         </div>
 
-                        {/* Plan Price & Total Quota Breakdown */}
                         <div className="bg-muted/40 border border-border rounded-xl p-4 space-y-2 text-xs">
                             <div className="flex items-center justify-between">
                                 <span className="text-muted-foreground font-semibold">Plan Price:</span>
                                 <span className="text-base font-black text-foreground">
-                                    ${selectedPlan.price} / {previewDays} days
+                                    {selectedPlan.currency === 'PKR' ? 'Rs ' : '$'}
+                                    {selectedPlan.price} / {previewDays} days
                                 </span>
                             </div>
 

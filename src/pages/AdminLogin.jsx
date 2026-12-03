@@ -19,7 +19,7 @@ export default function AdminLogin() {
             if (res.data.success) {
                 toast.success('Superadmin Authentication Verified!');
                 localStorage.setItem('adminToken', res.data.token);
-                navigate('/superadmin/dashboard');
+                navigate('/superadmin/overview');
             }
         } catch (err) {
             toast.error(err.response?.data?.message || 'Access Denied: Invalid Credentials');

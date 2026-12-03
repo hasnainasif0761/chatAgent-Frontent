@@ -1,30 +1,110 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-    Bot, ArrowRight, ShieldCheck, Database, 
-    MessageSquare, Check, Sun, Moon, 
-    Sparkles, ChevronDown, Cpu, Zap, Activity, 
+import {
+    Bot, ArrowRight, ShieldCheck, Database,
+    MessageSquare, Check, Sun, Moon,
+    ChevronDown, Cpu, Activity,
     PhoneCall, FileText, Play, Volume2, Layers,
-    Lock, Globe, Terminal, CheckCircle2, ArrowUpRight,
-    Sliders, Workflow, Server
+    Lock, CheckCircle2, ArrowUpRight,
+    Server
 } from 'lucide-react';
+import API from '../services/api';
 
-// Apne screenshots ko src/assets/ mein rakh kar in lines ko uncomment karein:
-// import dashboardImg from '../assets/image_1d7e81.png';
-// import chatbotImg from '../assets/Screenshot 2026-11-18 001758.png';
+const CURRENCY_OPTIONS = [
+    { code: 'USD', label: 'USD ($)', locale: 'en-US', rateFromUsd: 1 },
+    { code: 'AED', label: 'AED (د.إ) — Dubai/UAE', locale: 'en-AE', rateFromUsd: 3.67 },
+    { code: 'INR', label: 'INR (₹) — India', locale: 'en-IN', rateFromUsd: 84.5 },
+    { code: 'PKR', label: 'PKR (Rs) — Pakistan', locale: 'en-PK', rateFromUsd: 278.5 },
+    { code: 'SAR', label: 'SAR (﷼) — Saudi Arabia', locale: 'en-SA', rateFromUsd: 3.75 },
+    { code: 'GBP', label: 'GBP (£) — UK', locale: 'en-GB', rateFromUsd: 0.79 },
+    { code: 'EUR', label: 'EUR (€) — Europe', locale: 'de-DE', rateFromUsd: 0.92 }
+];
+
+const FALLBACK_LANDING_PLANS = [
+    {
+        _id: 'fb-free',
+        slug: 'free',
+        name: 'Free Plan',
+        tag: 'Trial Tier',
+        priceMonthly: 0,
+        currency: 'USD',
+        billingLabel: '/ trial',
+        description: 'Ideal for testing live DB sync',
+        isPopular: false,
+        features: [
+            '15 Messages Trial Limit',
+            'Standard Database Sync',
+            'Chat & Form Widget',
+            'Community Support'
+        ]
+    },
+    {
+        _id: 'fb-basic',
+        slug: 'basic',
+        name: 'Basic Plan',
+        tag: 'Starter Tier',
+        priceMonthly: 29,
+        currency: 'USD',
+        billingLabel: '/ quota',
+        description: 'For growing small businesses',
+        isPopular: false,
+        features: [
+            '500 Messages Quota',
+            'Message-Quota Tracking',
+            'SQL & Google Sheets Sync',
+            'Priority API Routing'
+        ]
+    },
+    {
+        _id: 'fb-silver',
+        slug: 'silver',
+        name: 'Silver Plan',
+        tag: 'Pro Tier',
+        priceMonthly: 79,
+        currency: 'USD',
+        billingLabel: '/ high quota',
+        description: 'Best for high-traffic web portals',
+        isPopular: true,
+        features: [
+            '3,000 Messages Quota',
+            'Voice Call + Chat + Form',
+            'Visitor Location Analytics',
+            'Payment Ledger & Slip Proof'
+        ]
+    },
+    {
+        _id: 'fb-golden',
+        slug: 'golden',
+        name: 'Golden Plan',
+        tag: 'Unlimited Tier',
+        priceMonthly: 149,
+        currency: 'USD',
+        billingLabel: '/ month',
+        description: 'Full enterprise scale & SLA',
+        isPopular: false,
+        features: [
+            'Unlimited Messages',
+            'Month-Wise Subscription',
+            'Unlimited SQL & Sheet Nodes',
+            'Dedicated 24/7 Support'
+        ]
+    }
+];
 
 export default function LandingPage() {
     const navigate = useNavigate();
-    const [isDarkMode, setIsDarkMode] = useState(false); // Default Light Mode
+    const [isDarkMode, setIsDarkMode] = useState(false);
     const [openFaq, setOpenFaq] = useState(0);
-    const [activeWidgetTab, setActiveWidgetTab] = useState('chat'); // 'chat' | 'voice' | 'form'
+    const [activeWidgetTab, setActiveWidgetTab] = useState('chat');
     const [demoMessages, setDemoMessages] = useState([
         { sender: 'ai', text: 'Hello! How can I help you today? I am synced with your live SQL & Sheets database.' }
     ]);
     const [demoInput, setDemoInput] = useState('');
     const [isCallActive, setIsCallActive] = useState(false);
+    const [landingPlans, setLandingPlans] = useState(FALLBACK_LANDING_PLANS);
+    const [selectedCurrency, setSelectedCurrency] = useState(() => localStorage.getItem('preferred_currency') || '');
+    const [detectedCountry, setDetectedCountry] = useState('');
 
-    // Toggle Dark Mode Class on Root HTML element
     useEffect(() => {
         if (isDarkMode) {
             document.documentElement.classList.add('dark');
@@ -33,46 +113,147 @@ export default function LandingPage() {
         }
     }, [isDarkMode]);
 
+    useEffect(() => {
+        let mounted = true;
+        const loadDynamicPlans = async () => {
+            try {
+                const queryParam = selectedCurrency ? `?currency=${encodeURIComponent(selectedCurrency)}` : '';
+                const res = await API.get(`admin/plans${queryParam}`);
+                const rawList = Array.isArray(res.data?.plans)
+                    ? res.data.plans
+                    : Array.isArray(res.data)
+                    ? res.data
+                    : [];
+
+                if (mounted && res.data?.detectedCountry) {
+                    setDetectedCountry(res.data.detectedCountry);
+                }
+                if (mounted && res.data?.currency && !selectedCurrency) {
+                    setSelectedCurrency(res.data.currency);
+                }
+
+                const activePlans = rawList.filter((p) => p && p.isActive !== false);
+                if (mounted && activePlans.length > 0) {
+                    setLandingPlans(
+                        activePlans.map((p, idx) => ({
+                            _id: p._id || p.slug || `plan-${idx}`,
+                            slug: p.slug || `plan-${idx}`,
+                            name: p.name || `Plan ${idx + 1}`,
+                            tag: p.tag || (p.isPopular ? 'Popular Tier' : 'Plan Tier'),
+                            priceMonthly: Number(p.priceMonthly ?? p.price ?? 0),
+                            currency: p.currency || 'USD',
+                            displayCurrency: p.displayCurrency || selectedCurrency || p.currency || 'USD',
+                            displayPrice: p.displayPrice,
+                            formattedPrice: p.formattedPrice,
+                            billingLabel: p.billingLabel || (p.days ? `/ ${p.days} days` : '/ month'),
+                            description: p.description || 'Flexible AI workspace tier.',
+                            isPopular: Boolean(p.isPopular),
+                            features:
+                                Array.isArray(p.features) && p.features.length > 0
+                                    ? p.features
+                                    : [
+                                          `Up to ${p.maxWebsites ?? 1} websites`,
+                                          `Standard images: ${p.standardMaxImages ?? 2}`,
+                                          p.customAllowed
+                                              ? `Custom prompts (${p.customPromptMaxChars ?? 500} chars)`
+                                              : 'Standard generation mode'
+                                      ]
+                        }))
+                    );
+                }
+            } catch (_) {
+                // Keep fallback plans if endpoint is not yet reachable
+            }
+        };
+        loadDynamicPlans();
+        return () => {
+            mounted = false;
+        };
+    }, [selectedCurrency]);
+
     const handleDemoSend = (e) => {
         e.preventDefault();
         if (!demoInput.trim()) return;
         const userMsg = demoInput;
-        setDemoMessages(prev => [...prev, { sender: 'user', text: userMsg }]);
+        setDemoMessages((prev) => [...prev, { sender: 'user', text: userMsg }]);
         setDemoInput('');
 
         setTimeout(() => {
-            setDemoMessages(prev => [
+            setDemoMessages((prev) => [
                 ...prev,
-                { sender: 'ai', text: `Queried live database for "${userMsg}". Found 5 matching records in salary_sheet.xlsx with 42ms latency.` }
+                {
+                    sender: 'ai',
+                    text: `Queried live database for "${userMsg}". Found 5 matching records in salary_sheet.xlsx with 42ms latency.`
+                }
             ]);
         }, 600);
     };
 
+    const handleCurrencySelect = (e) => {
+        const nextCur = e.target.value;
+        setSelectedCurrency(nextCur);
+        if (nextCur) {
+            localStorage.setItem('preferred_currency', nextCur);
+        } else {
+            localStorage.removeItem('preferred_currency');
+        }
+    };
+
+    const formatMoney = (plan) => {
+        const activeCur = selectedCurrency || plan.displayCurrency || plan.currency || 'USD';
+        const baseAmount = Number(plan.priceMonthly) || 0;
+        const baseCur = String(plan.currency || 'USD').toUpperCase();
+
+        if (!selectedCurrency && plan.formattedPrice) {
+            return plan.formattedPrice;
+        }
+
+        const opt = CURRENCY_OPTIONS.find((c) => c.code === activeCur) || CURRENCY_OPTIONS[0];
+        if (baseAmount === 0) {
+            return new Intl.NumberFormat(opt.locale, {
+                style: 'currency',
+                currency: opt.code,
+                maximumFractionDigits: 0
+            }).format(0);
+        }
+
+        const baseOpt = CURRENCY_OPTIONS.find((c) => c.code === baseCur) || CURRENCY_OPTIONS[0];
+        const usdVal = baseCur === 'USD' ? baseAmount : baseAmount / baseOpt.rateFromUsd;
+        const converted = Math.round(usdVal * opt.rateFromUsd);
+
+        return new Intl.NumberFormat(opt.locale, {
+            style: 'currency',
+            currency: opt.code,
+            maximumFractionDigits: 0
+        }).format(converted);
+    };
+
     const faqs = [
         {
-            q: "How does NWeb Console connect to my live SQL & Google Sheets?",
-            a: "Our autonomous connector links directly with Supabase, PostgreSQL, MySQL, and Google Sheets via encrypted read-only tunnels. Every row update is indexed immediately so your AI agent answers with 100% live operational accuracy."
+            q: 'How does NWeb Console connect to my live SQL & Google Sheets?',
+            a: 'Our autonomous connector links directly with Supabase, PostgreSQL, MySQL, and Google Sheets via encrypted read-only tunnels. Every row update is indexed immediately so your AI agent answers with 100% live operational accuracy.'
         },
         {
-            q: "How does the 3-in-1 Omni-Channel Widget (Chat, Voice Call & Form) work?",
-            a: "With a single embed script, your website visitors can switch seamlessly between instant AI text chat, low-latency AI voice calls, or structured lead-capture forms—all synced to your tenant dashboard."
+            q: 'How does the 3-in-1 Omni-Channel Widget (Chat, Voice Call & Form) work?',
+            a: 'With a single embed script, your website visitors can switch seamlessly between instant AI text chat, low-latency AI voice calls, or structured lead-capture forms—all synced to your tenant dashboard.'
         },
         {
-            q: "How are tenant workspaces and visitor sessions isolated?",
-            a: "Each business account runs inside a strictly isolated multi-tenant architecture. Visitor IP routing, session duration, and message logs are separated per unique Agent ID in MongoDB."
+            q: 'How are tenant workspaces and visitor sessions isolated?',
+            a: 'Each business account runs inside a strictly isolated multi-tenant architecture. Visitor IP routing, session duration, and message logs are separated per unique Agent ID in MongoDB.'
         },
         {
-            q: "Can I upgrade plans and upload manual payment proofs?",
-            a: "Yes. Businesses can start on the Free Trial (15 messages) and upgrade anytime to Basic, Silver, or Golden tiers by uploading payment slips, which are verified and logged in our permanent audit ledger."
+            q: 'Can I upgrade plans and upload manual payment proofs?',
+            a: 'Yes. Businesses can start on the Free Trial (15 messages) and upgrade anytime to active tiers by uploading payment slips, which are verified and logged in our permanent audit ledger.'
         }
     ];
 
+    const activeCurrencyCode = selectedCurrency || 'USD';
+
     return (
-        <div 
+        <div
             style={{ fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif" }}
             className="min-h-screen bg-background text-foreground selection:bg-cyan-500/20 flex flex-col transition-colors duration-300 overflow-x-hidden"
         >
-            {/* Custom 3D & Animation Styles */}
             <style>{`
                 .font-mono-code { font-family: 'JetBrains Mono', monospace; }
                 .perspective-container { perspective: 1600px; }
@@ -98,8 +279,6 @@ export default function LandingPage() {
             {/* Top Navigation Bar */}
             <header className="border-b border-border/70 sticky top-0 bg-background/85 backdrop-blur-xl z-50">
                 <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-                    
-                    {/* Dummy Enterprise Company Logo */}
                     <div className="flex items-center gap-3.5 cursor-pointer group" onClick={() => navigate('/')}>
                         <div className="relative w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-lg shadow-blue-600/25 group-hover:scale-105 transition">
                             <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
@@ -122,7 +301,6 @@ export default function LandingPage() {
                         </div>
                     </div>
 
-                    {/* Navigation Links */}
                     <nav className="hidden lg:flex items-center gap-8 text-[13px] font-semibold text-muted-foreground">
                         <a href="#showcase" className="hover:text-foreground transition">Live Platform</a>
                         <a href="#workflow" className="hover:text-foreground transition">How It Works</a>
@@ -131,11 +309,9 @@ export default function LandingPage() {
                         <a href="#faqs" className="hover:text-foreground transition">FAQs</a>
                     </nav>
 
-                    {/* Action Controls */}
                     <div className="flex items-center gap-3">
-                        {/* Theme Switcher (Default Light) */}
-                        <button 
-                            onClick={() => setIsDarkMode(!isDarkMode)} 
+                        <button
+                            onClick={() => setIsDarkMode(!isDarkMode)}
                             className="px-3 py-2 rounded-xl bg-card hover:bg-muted border border-border text-xs font-bold flex items-center gap-2 text-foreground transition shadow-xs cursor-pointer"
                             aria-label="Toggle color theme"
                         >
@@ -152,13 +328,13 @@ export default function LandingPage() {
                             )}
                         </button>
 
-                        <button 
+                        <button
                             onClick={() => navigate('/authentication')}
                             className="hidden sm:inline-flex px-4 py-2.5 text-[13px] font-bold text-muted-foreground hover:text-foreground transition cursor-pointer"
                         >
                             Sign In
                         </button>
-                        <button 
+                        <button
                             onClick={() => navigate('/authentication')}
                             className="px-5 py-2.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:opacity-95 text-white font-bold rounded-xl text-[13px] transition shadow-lg shadow-blue-600/25 flex items-center gap-2 cursor-pointer"
                         >
@@ -169,13 +345,11 @@ export default function LandingPage() {
                 </div>
             </header>
 
-            {/* Hero Section - Robo Call & AI Agent Aesthetic */}
+            {/* Hero Section */}
             <section className="relative pt-16 pb-24 lg:pt-24 lg:pb-32 px-6">
-                {/* Ambient AI Mesh Gradients */}
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[500px] bg-gradient-to-tr from-blue-500/12 via-cyan-400/12 to-indigo-500/12 rounded-full blur-3xl pointer-events-none -z-10"></div>
 
                 <div className="max-w-7xl mx-auto">
-                    {/* Centered Hero Copy */}
                     <div className="text-center max-w-4xl mx-auto space-y-6">
                         <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-xs font-bold text-blue-600 dark:text-cyan-400">
                             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
@@ -191,14 +365,14 @@ export default function LandingPage() {
                         </p>
 
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-3">
-                            <button 
+                            <button
                                 onClick={() => navigate('/authentication')}
                                 className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold rounded-2xl text-sm transition shadow-xl shadow-blue-600/25 flex items-center justify-center gap-2.5 cursor-pointer group"
                             >
                                 <span>Start Free Trial — 15 Messages</span>
                                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition" />
                             </button>
-                            <a 
+                            <a
                                 href="#showcase"
                                 className="w-full sm:w-auto px-8 py-4 bg-card hover:bg-muted text-foreground border border-border font-bold rounded-2xl text-sm transition shadow-xs flex items-center justify-center gap-2.5 cursor-pointer"
                             >
@@ -207,7 +381,6 @@ export default function LandingPage() {
                             </a>
                         </div>
 
-                        {/* Trust Metrics Strip */}
                         <div className="pt-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xs font-semibold text-muted-foreground">
                             <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Sub-50ms DB Retrieval</span>
                             <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Multi-Tenant Isolation</span>
@@ -215,13 +388,10 @@ export default function LandingPage() {
                         </div>
                     </div>
 
-                    {/* 3D Interactive Showcase: Admin Tenant Dashboard + 3D Floating Chatbot Model */}
+                    {/* 3D Interactive Showcase */}
                     <div id="showcase" className="mt-16 lg:mt-20 perspective-container relative">
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                            
-                            {/* LEFT (8 Cols): Tenant Admin Console Showcase (Matches Screenshot 1) */}
                             <div className="lg:col-span-8 card-3d-dashboard bg-card border border-border/90 rounded-3xl shadow-2xl overflow-hidden">
-                                {/* Browser Top Bar */}
                                 <div className="px-5 py-3.5 bg-muted/60 border-b border-border flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <span className="w-3 h-3 rounded-full bg-rose-500"></span>
@@ -237,7 +407,6 @@ export default function LandingPage() {
                                     </span>
                                 </div>
 
-                                {/* Dashboard Content (Uses imported image if available, else high-fidelity interactive UI matching image_1d7e81.png) */}
                                 <div className="p-5 sm:p-6 bg-background/60 space-y-5">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div>
@@ -249,7 +418,6 @@ export default function LandingPage() {
                                         </span>
                                     </div>
 
-                                    {/* 6 Telemetry KPI Cards from Screenshot 1 */}
                                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                                         <div className="p-3 bg-card border border-border rounded-2xl shadow-2xs">
                                             <span className="text-[10px] font-bold uppercase text-muted-foreground">Sources</span>
@@ -283,7 +451,6 @@ export default function LandingPage() {
                                         </div>
                                     </div>
 
-                                    {/* Live Visitor Locations Table from Screenshot 1 */}
                                     <div className="bg-card border border-border rounded-2xl p-4 shadow-2xs overflow-x-auto">
                                         <div className="text-xs font-extrabold text-foreground mb-3">Live Visitor Locations & Chat Durations</div>
                                         <table className="w-full text-left text-[11px]">
@@ -299,14 +466,14 @@ export default function LandingPage() {
                                             <tbody className="divide-y divide-border/60">
                                                 <tr>
                                                     <td className="py-2.5 font-mono-code text-blue-600 dark:text-cyan-400">visitor_nxhpi598boo</td>
-                                                    <td className="py-2.5 font-semibold">🔴 Karachi, Pakistan</td>
+                                                    <td className="py-2.5 font-semibold">Karachi, Pakistan</td>
                                                     <td className="py-2.5 text-muted-foreground">5 seconds</td>
                                                     <td className="py-2.5 text-muted-foreground">1 msgs</td>
                                                     <td className="py-2.5 text-right"><span className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 font-bold">View History</span></td>
                                                 </tr>
                                                 <tr>
                                                     <td className="py-2.5 font-mono-code text-blue-600 dark:text-cyan-400">visitor_pb816uw8gg</td>
-                                                    <td className="py-2.5 font-semibold">🔴 Karachi, Pakistan</td>
+                                                    <td className="py-2.5 font-semibold">Karachi, Pakistan</td>
                                                     <td className="py-2.5 text-muted-foreground">134 seconds</td>
                                                     <td className="py-2.5 text-muted-foreground">13 msgs</td>
                                                     <td className="py-2.5 text-right"><span className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 font-bold">View History</span></td>
@@ -317,13 +484,10 @@ export default function LandingPage() {
                                 </div>
                             </div>
 
-                            {/* RIGHT (4 Cols): 3D Floating Interactive Chatbot Widget (Matches Screenshot 2) */}
                             <div className="lg:col-span-4 relative">
-                                {/* Glowing Aura Behind 3D Chatbot */}
                                 <div className="absolute -inset-3 bg-gradient-to-tr from-cyan-500/30 via-blue-600/20 to-indigo-600/30 rounded-[32px] blur-xl -z-10"></div>
 
                                 <div className="card-3d-chatbot bg-[#0B1120] text-slate-100 border border-cyan-500/30 rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[460px]">
-                                    {/* Widget Header */}
                                     <div className="px-5 py-4 bg-[#070B14] border-b border-slate-800/90 flex items-center justify-between">
                                         <div className="flex items-center gap-2.5">
                                             <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
@@ -339,21 +503,20 @@ export default function LandingPage() {
                                         <span className="text-[10px] font-mono-code px-2 py-0.5 rounded bg-slate-800 text-slate-400">3D LIVE</span>
                                     </div>
 
-                                    {/* 3 Mode Switcher Tabs from Screenshot 2 (Chat | Voice Call | Form) */}
                                     <div className="grid grid-cols-3 bg-[#0E1628] border-b border-slate-800 text-xs font-bold">
-                                        <button 
+                                        <button
                                             onClick={() => setActiveWidgetTab('chat')}
                                             className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition cursor-pointer ${activeWidgetTab === 'chat' ? 'border-cyan-400 text-cyan-400 bg-cyan-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'}`}
                                         >
                                             <MessageSquare className="w-3.5 h-3.5" /> Chat
                                         </button>
-                                        <button 
+                                        <button
                                             onClick={() => setActiveWidgetTab('voice')}
                                             className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition cursor-pointer ${activeWidgetTab === 'voice' ? 'border-cyan-400 text-cyan-400 bg-cyan-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'}`}
                                         >
                                             <PhoneCall className="w-3.5 h-3.5" /> Voice Call
                                         </button>
-                                        <button 
+                                        <button
                                             onClick={() => setActiveWidgetTab('form')}
                                             className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition cursor-pointer ${activeWidgetTab === 'form' ? 'border-cyan-400 text-cyan-400 bg-cyan-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'}`}
                                         >
@@ -361,7 +524,6 @@ export default function LandingPage() {
                                         </button>
                                     </div>
 
-                                    {/* Widget Body */}
                                     <div className="flex-1 p-4 overflow-y-auto flex flex-col justify-between">
                                         {activeWidgetTab === 'chat' && (
                                             <div className="space-y-3">
@@ -384,7 +546,7 @@ export default function LandingPage() {
                                                     <div className="text-sm font-bold text-white">{isCallActive ? 'AI Voice Agent Listening...' : 'Instant Robo Voice Call'}</div>
                                                     <p className="text-[11px] text-slate-400 mt-1">Speak naturally to query your SQL & Sheets data</p>
                                                 </div>
-                                                <button 
+                                                <button
                                                     onClick={() => setIsCallActive(!isCallActive)}
                                                     className={`px-5 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition ${isCallActive ? 'bg-rose-500 text-white' : 'bg-cyan-500 text-slate-950'}`}
                                                 >
@@ -405,9 +567,8 @@ export default function LandingPage() {
                                         )}
                                     </div>
 
-                                    {/* Widget Input Footer */}
                                     <form onSubmit={handleDemoSend} className="p-3 bg-[#070B14] border-t border-slate-800 flex items-center gap-2">
-                                        <input 
+                                        <input
                                             type="text"
                                             value={demoInput}
                                             onChange={(e) => setDemoInput(e.target.value)}
@@ -420,7 +581,6 @@ export default function LandingPage() {
                                     </form>
                                 </div>
                             </div>
-
                         </div>
                     </div>
                 </div>
@@ -442,7 +602,7 @@ export default function LandingPage() {
                 </div>
             </section>
 
-            {/* How It Works - 3 Step Robo-Agent Pipeline */}
+            {/* How It Works */}
             <section id="workflow" className="py-24 px-6 max-w-7xl mx-auto w-full">
                 <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
                     <span className="text-xs font-extrabold uppercase tracking-widest text-blue-600 dark:text-cyan-400 bg-blue-500/10 px-3.5 py-1 rounded-full">
@@ -489,7 +649,7 @@ export default function LandingPage() {
                 </div>
             </section>
 
-            {/* Enterprise Feature Highlights Grid */}
+            {/* Features */}
             <section id="features" className="py-24 px-6 max-w-7xl mx-auto w-full border-t border-border">
                 <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
                     <span className="text-xs font-extrabold uppercase tracking-widest text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-3.5 py-1 rounded-full">
@@ -499,7 +659,7 @@ export default function LandingPage() {
                         Built for Scale, Isolation & Control
                     </h2>
                     <p className="text-sm text-muted-foreground">
-                        Every component is engineered for multi-tenant reliability and real-time operational context[cite: 7].
+                        Every component is engineered for multi-tenant reliability and real-time operational context.
                     </p>
                 </div>
 
@@ -510,7 +670,7 @@ export default function LandingPage() {
                         </div>
                         <h3 className="text-base font-extrabold text-foreground">Multi-Source Live Sync</h3>
                         <p className="text-xs text-muted-foreground leading-relaxed">
-                            Sync table schemas and rows dynamically from Supabase, MySQL, PostgreSQL, and Google Sheets without manual re-training[cite: 7].
+                            Sync table schemas and rows dynamically from Supabase, MySQL, PostgreSQL, and Google Sheets without manual re-training.
                         </p>
                     </div>
 
@@ -518,9 +678,9 @@ export default function LandingPage() {
                         <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                             <ShieldCheck className="w-6 h-6" />
                         </div>
-                        <h3 className="text-base font-extrabold text-foreground">4-Tier Plan Lockdown</h3>
+                        <h3 className="text-base font-extrabold text-foreground">Dynamic Plan Lockdown</h3>
                         <p className="text-xs text-muted-foreground leading-relaxed">
-                            Integrated subscription control engine enforcing trial limits, expiration rules, account suspension, and manual payment slip verification[cite: 7].
+                            Integrated subscription control engine enforcing trial limits, expiration rules, account suspension, and manual payment slip verification.
                         </p>
                     </div>
 
@@ -530,7 +690,7 @@ export default function LandingPage() {
                         </div>
                         <h3 className="text-base font-extrabold text-foreground">Visitor Session Analytics</h3>
                         <p className="text-xs text-muted-foreground leading-relaxed">
-                            Track visitor city/country routing, average chat durations, and message volume per isolated session ID in MongoDB[cite: 7].
+                            Track visitor city/country routing, average chat durations, and message volume per isolated session ID in MongoDB.
                         </p>
                     </div>
 
@@ -566,120 +726,98 @@ export default function LandingPage() {
                 </div>
             </section>
 
-            {/* Enhanced Pricing Tiers Section */}
+            {/* Dynamic Geo-IP Multi-Currency Pricing Section */}
             <section id="pricing" className="py-24 px-6 max-w-7xl mx-auto w-full border-t border-border">
-                <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
-                    <span className="text-xs font-extrabold uppercase tracking-widest text-blue-600 dark:text-cyan-400 bg-blue-500/10 px-3.5 py-1 rounded-full">
-                        Transparent Enterprise Tiers
-                    </span>
-                    <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
-                        Flexible Pricing Plans
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                        Start free and scale effortlessly as your conversational traffic grows[cite: 7].
-                    </p>
+                <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-16">
+                    <div className="space-y-3 max-w-2xl">
+                        <span className="text-xs font-extrabold uppercase tracking-widest text-blue-600 dark:text-cyan-400 bg-blue-500/10 px-3.5 py-1 rounded-full">
+                            Transparent Enterprise Tiers
+                        </span>
+                        <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
+                            Flexible Pricing Plans
+                        </h2>
+                        <p className="text-sm text-muted-foreground">
+                            Showing prices in <span className="font-bold text-foreground">{activeCurrencyCode}</span>
+                            {detectedCountry ? ` • Detected Region: ${detectedCountry}` : ''}
+                        </p>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 self-start md:self-auto">
+                        <label htmlFor="currency-switcher" className="text-xs font-bold text-muted-foreground">
+                            Currency:
+                        </label>
+                        <select
+                            id="currency-switcher"
+                            value={activeCurrencyCode}
+                            onChange={handleCurrencySelect}
+                            className="bg-card border border-border rounded-xl px-3.5 py-2.5 text-xs font-bold text-foreground outline-none focus:border-blue-500 cursor-pointer"
+                        >
+                            {CURRENCY_OPTIONS.map((opt) => (
+                                <option key={opt.code} value={opt.code}>
+                                    {opt.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
-                    
-                    {/* Free Trial Tier */}
-                    <div className="bg-card border border-border p-7 rounded-3xl flex flex-col justify-between shadow-xs hover:shadow-md transition">
-                        <div>
-                            <span className="text-[11px] font-extrabold uppercase text-muted-foreground tracking-wider">Trial Tier</span>
-                            <h3 className="text-xl font-extrabold text-foreground mt-1">Free Plan</h3>
-                            <p className="text-xs text-muted-foreground mt-1">Ideal for testing live DB sync</p>
-                            <div className="text-4xl font-extrabold text-foreground my-5">$0 <span className="text-xs font-semibold text-muted-foreground">/ trial</span></div>
-                            <ul className="space-y-3 text-xs text-muted-foreground mb-8 border-t border-border pt-5">
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> 15 Messages Trial Limit[cite: 7]</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Standard Database Sync[cite: 7]</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Chat & Form Widget</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Community Support[cite: 7]</li>
-                            </ul>
-                        </div>
-                        <button 
-                            onClick={() => navigate('/authentication')}
-                            className="w-full py-3 bg-muted hover:bg-muted/80 text-foreground font-bold rounded-xl text-xs transition cursor-pointer"
+                    {landingPlans.map((plan) => (
+                        <div
+                            key={plan._id}
+                            className={`bg-card p-7 rounded-3xl flex flex-col justify-between transition relative ${
+                                plan.isPopular
+                                    ? 'border-2 border-blue-600 dark:border-cyan-500 shadow-xl'
+                                    : 'border border-border shadow-xs hover:shadow-md'
+                            }`}
                         >
-                            Get Started Free
-                        </button>
-                    </div>
+                            {plan.isPopular && (
+                                <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-[10px] font-extrabold px-4 py-1 rounded-full uppercase tracking-wider shadow-md">
+                                    Most Popular
+                                </span>
+                            )}
 
-                    {/* Basic Plan */}
-                    <div className="bg-card border border-border p-7 rounded-3xl flex flex-col justify-between shadow-xs hover:shadow-md transition">
-                        <div>
-                            <span className="text-[11px] font-extrabold uppercase text-blue-600 dark:text-sky-400 tracking-wider">Starter Tier</span>
-                            <h3 className="text-xl font-extrabold text-foreground mt-1">Basic Plan</h3>
-                            <p className="text-xs text-muted-foreground mt-1">For growing small businesses</p>
-                            <div className="text-4xl font-extrabold text-foreground my-5">$29 <span className="text-xs font-semibold text-muted-foreground">/ quota</span></div>
-                            <ul className="space-y-3 text-xs text-muted-foreground mb-8 border-t border-border pt-5">
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> 500 Messages Quota[cite: 7]</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Message-Quota Tracking[cite: 7]</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> SQL & Google Sheets Sync</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Priority API Routing[cite: 7]</li>
-                            </ul>
+                            <div>
+                                <span className="text-[11px] font-extrabold uppercase text-blue-600 dark:text-cyan-400 tracking-wider">
+                                    {plan.tag}
+                                </span>
+                                <h3 className="text-xl font-extrabold text-foreground mt-1">{plan.name}</h3>
+                                <p className="text-xs text-muted-foreground mt-1">{plan.description}</p>
+                                <div className="text-4xl font-extrabold text-foreground my-5">
+                                    {formatMoney(plan)}{' '}
+                                    <span className="text-xs font-semibold text-muted-foreground">{plan.billingLabel}</span>
+                                </div>
+                                {activeCurrencyCode !== (plan.currency || 'USD') && plan.priceMonthly > 0 && (
+                                    <p className="text-[11px] text-muted-foreground -mt-3 mb-4">
+                                        Base rate: ${plan.priceMonthly} {plan.currency || 'USD'}
+                                    </p>
+                                )}
+                                <ul className="space-y-3 text-xs text-muted-foreground mb-8 border-t border-border pt-5">
+                                    {plan.features.map((feat, idx) => (
+                                        <li key={idx} className="flex items-center gap-2.5">
+                                            <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+                                            <span>{feat}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+
+                            <button
+                                onClick={() => navigate('/authentication')}
+                                className={`w-full py-3 font-bold rounded-xl text-xs transition cursor-pointer ${
+                                    plan.isPopular
+                                        ? 'bg-gradient-to-r from-blue-600 to-cyan-500 hover:opacity-95 text-white shadow-lg shadow-blue-600/25'
+                                        : 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm'
+                                }`}
+                            >
+                                {plan.priceMonthly === 0 ? 'Get Started Free' : `Select ${plan.name.replace(/\s+Plan$/i, '')}`}
+                            </button>
                         </div>
-                        <button 
-                            onClick={() => navigate('/authentication')}
-                            className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition cursor-pointer shadow-sm"
-                        >
-                            Select Basic
-                        </button>
-                    </div>
-
-                    {/* Silver Plan (Most Popular) */}
-                    <div className="bg-card border-2 border-blue-600 dark:border-cyan-500 p-7 rounded-3xl flex flex-col justify-between shadow-xl relative">
-                        <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-[10px] font-extrabold px-4 py-1 rounded-full uppercase tracking-wider shadow-md">
-                            Most Popular
-                        </span>
-                        <div>
-                            <span className="text-[11px] font-extrabold uppercase text-blue-600 dark:text-cyan-400 tracking-wider">Pro Tier</span>
-                            <h3 className="text-xl font-extrabold text-foreground mt-1">Silver Plan</h3>
-                            <p className="text-xs text-muted-foreground mt-1">Best for high-traffic web portals</p>
-                            <div className="text-4xl font-extrabold text-foreground my-5">$79 <span className="text-xs font-semibold text-muted-foreground">/ high quota</span></div>
-                            <ul className="space-y-3 text-xs text-muted-foreground mb-8 border-t border-border pt-5">
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> 3,000 Messages Quota[cite: 7]</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Voice Call + Chat + Form</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Visitor Location Analytics[cite: 7]</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Payment Ledger & Slip Proof</li>
-                            </ul>
-                        </div>
-                        <button 
-                            onClick={() => navigate('/authentication')}
-                            className="w-full py-3 bg-gradient-to-r from-blue-600 to-cyan-500 hover:opacity-95 text-white font-bold rounded-xl text-xs transition cursor-pointer shadow-lg shadow-blue-600/25"
-                        >
-                            Select Silver
-                        </button>
-                    </div>
-
-                    {/* Golden Plan (Enterprise) */}
-                    <div className="bg-card border border-amber-500/50 p-7 rounded-3xl flex flex-col justify-between shadow-xs hover:shadow-md transition relative">
-                        <span className="absolute top-5 right-5 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase">
-                            VIP Enterprise
-                        </span>
-                        <div>
-                            <span className="text-[11px] font-extrabold uppercase text-amber-600 dark:text-amber-400 tracking-wider">Unlimited Tier</span>
-                            <h3 className="text-xl font-extrabold text-foreground mt-1">Golden Plan</h3>
-                            <p className="text-xs text-muted-foreground mt-1">Full enterprise scale & SLA</p>
-                            <div className="text-4xl font-extrabold text-foreground my-5">$149 <span className="text-xs font-semibold text-muted-foreground">/ month</span></div>
-                            <ul className="space-y-3 text-xs text-muted-foreground mb-8 border-t border-border pt-5">
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Unlimited Messages[cite: 7]</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Month-Wise Subscription[cite: 7]</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Unlimited SQL & Sheet Nodes</li>
-                                <li className="flex items-center gap-2.5"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> Dedicated 24/7 Support[cite: 7]</li>
-                            </ul>
-                        </div>
-                        <button 
-                            onClick={() => navigate('/authentication')}
-                            className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold rounded-xl text-xs transition cursor-pointer shadow-sm"
-                        >
-                            Select Golden
-                        </button>
-                    </div>
-
+                    ))}
                 </div>
             </section>
 
-            {/* FAQs Accordion Section */}
+            {/* FAQs */}
             <section id="faqs" className="py-24 px-6 max-w-4xl mx-auto w-full border-t border-border">
                 <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
                     <span className="text-xs font-extrabold uppercase tracking-widest text-blue-600 dark:text-cyan-400 bg-blue-500/10 px-3.5 py-1 rounded-full">
@@ -694,7 +832,7 @@ export default function LandingPage() {
                 <div className="space-y-3.5">
                     {faqs.map((faq, idx) => (
                         <div key={idx} className="bg-card border border-border rounded-2xl overflow-hidden shadow-2xs">
-                            <button 
+                            <button
                                 onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
                                 className="w-full p-5 text-left flex justify-between items-center font-bold text-sm text-foreground hover:bg-muted/40 cursor-pointer transition"
                             >
@@ -711,7 +849,7 @@ export default function LandingPage() {
                 </div>
             </section>
 
-            {/* Pre-Footer Enterprise CTA Banner */}
+            {/* Pre-Footer CTA */}
             <section className="px-6 pb-20 max-w-7xl mx-auto w-full">
                 <div className="rounded-3xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white p-8 sm:p-12 border border-blue-500/20 shadow-2xl flex flex-col lg:flex-row items-center justify-between gap-8">
                     <div className="space-y-3 max-w-xl text-center lg:text-left">
@@ -726,7 +864,7 @@ export default function LandingPage() {
                         </p>
                     </div>
                     <div className="flex flex-col sm:flex-row gap-3 shrink-0">
-                        <button 
+                        <button
                             onClick={() => navigate('/authentication')}
                             className="px-7 py-4 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold rounded-2xl text-xs transition cursor-pointer shadow-lg shadow-cyan-500/25 flex items-center justify-center gap-2"
                         >
@@ -737,7 +875,7 @@ export default function LandingPage() {
                 </div>
             </section>
 
-            {/* Professional Multi-Column Footer */}
+            {/* Footer */}
             <footer className="mt-auto border-t border-border pt-16 pb-10 px-6 bg-card">
                 <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12 text-xs">
                     <div className="lg:col-span-2 space-y-4">
@@ -779,15 +917,15 @@ export default function LandingPage() {
                     <div>
                         <h4 className="font-extrabold text-foreground mb-4 uppercase tracking-wider text-[11px]">Legal & Compliance</h4>
                         <ul className="space-y-2.5 text-muted-foreground font-medium">
-                            <li><a href="#" className="hover:text-foreground transition">Privacy Policy</a>[cite: 7]</li>
-                            <li><a href="#" className="hover:text-foreground transition">Terms of Service</a>[cite: 7]</li>
+                            <li><a href="#" className="hover:text-foreground transition">Privacy Policy</a></li>
+                            <li><a href="#" className="hover:text-foreground transition">Terms of Service</a></li>
                             <li><a href="#" className="hover:text-foreground transition">Data Isolation SLA</a></li>
                         </ul>
                     </div>
                 </div>
 
                 <div className="max-w-7xl mx-auto pt-8 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground font-medium">
-                    <div>© 2026 NWeb Console. All rights reserved[cite: 7].</div>
+                    <div>© 2026 NWeb Console. All rights reserved.</div>
                     <div className="font-mono-code text-[11px]">v2.6.0 • Enterprise AI Core</div>
                 </div>
             </footer>

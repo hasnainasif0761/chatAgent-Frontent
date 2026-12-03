@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
+import DashboardHeader from '../components/DashboardHeader';
 import API from '../services/api';
 import { toast } from 'react-toastify';
 import { Loader2 } from 'lucide-react';
 import TopAlertBanner from '../components/TopAlertBanner';
 
 export default function DashboardLayout() {
+    const navigate = useNavigate();
     const [stats, setStats] = useState({});
     const [recentSetups, setRecentSetups] = useState([]);
     const [agent, setAgent] = useState(null);
@@ -22,8 +24,7 @@ export default function DashboardLayout() {
         return false;
     });
     const [activeSystemBroadcast, setActiveSystemBroadcast] = useState(null);
-
-    const userData = JSON.parse(localStorage.getItem("user") || '{}');
+    const userData = JSON.parse(localStorage.getItem('user') || '{}');
     const userName = userData.name || 'User';
 
     useEffect(() => {
@@ -34,7 +35,7 @@ export default function DashboardLayout() {
                     setActiveSystemBroadcast(res.data.broadcast);
                 }
             } catch (err) {
-                console.log("No active broadcast found:", err.message);
+                console.log('No active broadcast found:', err.message);
             }
         };
         fetchBroadcast();
@@ -65,13 +66,11 @@ export default function DashboardLayout() {
             const [statsRes, setupsRes, subRes] = await Promise.all([
                 API.get('/dashboard/stats'),
                 API.get('/dashboard/recent-setups'),
-                API.get('/subscription/status').catch(() => ({ data: null }))
+                API.get('/upgrade/status').catch(() => ({ data: null }))
             ]);
-
             if (subRes?.data?.success && subRes.data.subscription) {
                 setSubscription(subRes.data.subscription);
             }
-
             if (statsRes.data) {
                 setStats(statsRes.data);
                 const currentAgent = statsRes.data.agent || null;
@@ -91,7 +90,10 @@ export default function DashboardLayout() {
             }
 
             if (setupsRes.data) {
-                const setupsArray = setupsRes.data.setups || setupsRes.data.recentSetups || (Array.isArray(setupsRes.data) ? setupsRes.data : []);
+                const setupsArray =
+                    setupsRes.data.setups ||
+                    setupsRes.data.recentSetups ||
+                    (Array.isArray(setupsRes.data) ? setupsRes.data : []);
                 setRecentSetups(setupsArray);
             }
         } catch (err) {
@@ -107,9 +109,9 @@ export default function DashboardLayout() {
     }, []);
 
     const handleLogout = () => {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-        window.location.href = "/authentication";
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.location.href = '/authentication';
     };
 
     const handleViewHistory = async (visitorId) => {
@@ -132,8 +134,26 @@ export default function DashboardLayout() {
         );
     }
 
-    const effectivePlanStatus = subscription?.planStatus || agent?.planStatus;
 
+const effectivePlanStatus = agent?.planStatus || subscription?.planStatus;
+    const activePlanType = agent?.planType || subscription?.planType || userData?.planType || 'free';
+    const displayPlanName = `${String(activePlanType).toUpperCase()} Plan`;
+    const planExpiryDate =
+        agent?.planExpiresAt ||
+        agent?.planEndDate ||
+        subscription?.planExpiresAt ||
+        subscription?.expiresAt ||
+        null;
+
+    const baseLimit = Number(agent?.usageLimit) || 0;
+    const carryOver = Number(agent?.carryOverChats) || 0;
+    const isUnlimitedPlan = activePlanType === 'enterprise' && baseLimit <= 0;
+
+    const totalQuota = isUnlimitedPlan ? 'Unlimited' : baseLimit + carryOver;
+    const usedQuota = isUnlimitedPlan ? null : Number(agent?.messagesUsed) || 0;
+    const remainingQuota = isUnlimitedPlan
+        ? null
+        : Math.max(0, (baseLimit + carryOver) - (Number(agent?.messagesUsed) || 0));  
     return (
         <div className="flex min-h-screen bg-background text-foreground font-sans">
             {/* Sidebar Component: locks only on 30-day expiry or pending_approval */}
@@ -142,16 +162,28 @@ export default function DashboardLayout() {
                 subscription={subscription}
                 toggleDarkMode={toggleDarkMode}
                 isDarkMode={isDarkMode}
+                planType={agent?.planType}
             />
 
             {/* Main Content Area */}
-            <main className="flex-1 p-6 md:p-8 overflow-y-auto max-w-full">
+            <main className="flex-1 p-6 md:p-8 overflow-y-auto max-w-full space-y-6">
                 <TopAlertBanner
                     planStatus={effectivePlanStatus}
                     pendingPaymentDetails={agent?.pendingPaymentDetails}
                     broadcast={activeSystemBroadcast}
                 />
 
+                {/* Clean Subscription & Due Date Header */}
+                <DashboardHeader
+                    businessName={agent?.businessName || agent?.agentName || userData?.businessName || userName}
+                    planName={displayPlanName}
+                    expiresAt={planExpiryDate}
+                    validityDays={30}
+                    totalQuota={totalQuota}
+                    usedQuota={usedQuota}
+                    remainingQuota={remainingQuota}
+                    onPayClick={() => navigate('/dashboard/plans')}
+                />
                 {/* Outlet passes context (including live subscription) to all nested child routes */}
                 <Outlet
                     context={{
@@ -163,7 +195,8 @@ export default function DashboardLayout() {
                         fetchDashboardData,
                         handleLogout,
                         handleViewHistory,
-                        userName
+                        userName,
+                        remainingQuota
                     }}
                 />
             </main>

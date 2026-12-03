@@ -1,15 +1,25 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Send, Bot, User, Loader2, RotateCcw, AlertTriangle } from 'lucide-react';
+import { Send,Sparkles,Globe, Bot, User, Loader2, RotateCcw, AlertTriangle } from 'lucide-react';
 import API from '../services/api';
 import { toast } from 'react-toastify';
+import WebsiteGeneratorModal, { CreateWebsiteButton } from './WebsiteGeneratorModal'
+import CreateWebsiteModal from './WebsiteGeneratorModal';
 
 export default function ChatWorkspaceTab({ agent }) {
+    const [generatorOpen, setGeneratorOpen] = useState(false);
+    const [generatorMode, setGeneratorMode] = useState('standard');
+    const [openModal, setOpenModal] = useState(false); 
     const isAgentReady = Boolean(
         agent?._id &&
         agent?.businessDescription?.trim() &&
         agent?.provider &&
         agent?.customApiKey?.trim()
     );
+
+    const openWebsiteGenerator = (selectedMode) => {
+        setGeneratorMode(selectedMode);
+        setGeneratorOpen(true);
+    };  
 
     const activeAgentName = agent?.agentName || agent?.businessName || 'Enterprise AI';
 
@@ -105,6 +115,15 @@ export default function ChatWorkspaceTab({ agent }) {
                         Test your agent&apos;s live responses and context retrieval in real time
                     </p>
                 </div>
+                <div className='flex gap-2'>
+                      <CreateWebsiteButton onClick={() => setOpenModal(true)}/>
+                      <CreateWebsiteModal
+                        isOpen={openModal}
+                        onClose={() => setOpenModal(false)}
+                        onCreated={(site) => {
+                            console.log('Published live URL:', site.liveUrl);
+                        }}
+                    />
                 <button
                     type="button"
                     onClick={handleResetChat}
@@ -113,7 +132,19 @@ export default function ChatWorkspaceTab({ agent }) {
                 >
                     <RotateCcw className="w-3.5 h-3.5" /> Reset Chat
                 </button>
+
+
+
+                    </div>
             </div>
+
+        <WebsiteGeneratorModal
+                isOpen={generatorOpen}
+                onClose={() => setGeneratorOpen(false)}
+                mode={generatorMode}
+                agent={agent}
+            />
+
 
             {!isAgentReady && (
                 <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs flex items-center gap-2">

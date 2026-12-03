@@ -17,6 +17,12 @@ import PlansPage from './pages/PlansPage';
 import BusinessDetailPage from './pages/BusinessDetailPage';
 import PendingExpiredBusinessesPage from './pages/PendingExpiredBusinessesPage';
 import ChatWorkspaceTab from './pages/ChatWorkspaceTab';
+import AdminGeneratedWebsitesView from './pages/AdminGeneratedWebsitesView';
+import AdminOverview from './pages/AdminOverview';
+import AdminBusinessDetail from './pages/AdminBusinessDetail';
+import AdminAnoucement from './pages/AdminAnoucement';
+import AdminPlanPage from './pages/AdminPlanPage'
+import PaymentHistoryPage from './pages/PaymentHistoryPage';
 
 // Wrapper components for nested outlet context routing
 function OverviewTabWrapper() {
@@ -92,6 +98,8 @@ export default function App() {
                 <Route path="plans" element={<PlansPageWrapper />} />
                 <Route path="profile" element={<UserProfile />} />
                 <Route path="workspace" element={<ChatWorkspaceTabWrapper />} />
+                <Route path="website" element={<AdminGeneratedWebsitesView/>} />
+                <Route path="payments" element={<PaymentHistoryPage />} />
             </Route>
 
             {/* Superadmin Routes */}
@@ -104,6 +112,11 @@ export default function App() {
                     </AdminProtectedRoute>
                 }
             />
+            <Route path='superadmin/overview' element={<AdminProtectedRoute><AdminOverview/></AdminProtectedRoute>}  />
+            <Route path='superadmin/Businesses' element={<AdminProtectedRoute><AdminBusinessDetail/></AdminProtectedRoute>}  />
+            <Route path='superadmin/announcements' element={<AdminProtectedRoute><AdminAnoucement/></AdminProtectedRoute>}  />
+            <Route path='superadmin/viewRequest' element={<AdminProtectedRoute><PendingExpiredBusinessesPage/></AdminProtectedRoute>}  />
+            <Route path='superadmin/plans' element={<AdminProtectedRoute><AdminPlanPage/></AdminProtectedRoute>}  />
             <Route
                 path="/admin/businesses/:userId"
                 element={

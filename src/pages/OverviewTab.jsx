@@ -15,6 +15,7 @@ import {
     AlertTriangle,
     Clock,
     CheckCircle2,
+    ClockFading,
     ArrowUpRight,
     Infinity as InfinityIcon
 } from 'lucide-react';
@@ -58,6 +59,7 @@ export default function OverviewTab(props) {
     const [selectedSession, setSelectedSession] = useState(null);
     const [chatHistory, setChatHistory] = useState([]);
     const [loadingHistory, setLoadingHistory] = useState(false);
+
 
     useEffect(() => {
         if (outletContext.subscription) {
@@ -362,7 +364,6 @@ export default function OverviewTab(props) {
                     <div className="text-xl font-black text-foreground mt-2">{liveStats.totalTablesCount || 0}</div>
                     <span className="text-[10px] text-muted-foreground mt-1 block">Synced Instances</span>
                 </div>
-
                 <div className="bg-card border border-border p-4 rounded-xl shadow-xs hover:shadow-sm transition">
                     <div className="flex justify-between items-start">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Processed</span>
