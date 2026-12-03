@@ -547,7 +547,7 @@ export default function BusinessesPage({ initialSelectedBusiness = null, onClear
                                             </div>
                                             {historyItem.slip ? (
                                                 <a
-                                                    href={`https://chatbot-agent-frontent.vercel.app/${historyItem.slip}`}
+                                                    href={`https://agentic-ai-website-driver.vercel.app/${historyItem.slip}`}
                                                     target="_blank"
                                                     rel="noreferrer"
                                                     className="px-3 py-1.5 bg-primary text-primary-foreground font-bold rounded-lg text-xs hover:opacity-90"
@@ -569,7 +569,7 @@ export default function BusinessesPage({ initialSelectedBusiness = null, onClear
                                         <span className="text-muted-foreground ml-2 text-[11px]">(Active Payment Slip)</span>
                                     </div>
                                     <a
-                                        href={`https://chatbot-agent-frontent.vercel.app/${selectedBusiness.paymentSlip}`}
+                                        href={`https://agentic-ai-website-driver.vercel.app/${selectedBusiness.paymentSlip}`}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="px-3 py-1.5 bg-primary text-primary-foreground font-bold rounded-lg text-xs hover:opacity-90"

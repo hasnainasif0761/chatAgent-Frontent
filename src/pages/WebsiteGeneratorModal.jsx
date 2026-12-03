@@ -272,7 +272,7 @@ export default function CreateWebsiteModal({ isOpen, onClose, onCreated }) {
     const targetLiveUrl =
         contextData?.handleInfo?.liveUrl ||
         existingPrimarySite?.liveUrl ||
-        'https://chatbot-agent-frontent.vercel.app/username';
+        'https://agentic-ai-website-driver.vercel.app/username';
 
     const hasAgentCredentials = Boolean(agentSetup.hasApiKey && agentSetup.hasModel);
     const maxSizeBytes = (usage.maxImageSizeKb || 60) * 1024;
