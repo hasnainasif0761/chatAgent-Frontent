@@ -1570,7 +1570,7 @@ export default function LandingPage() {
                 </div>
 
                 <div className="max-w-7xl mx-auto pt-8 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground font-medium">
-                    <div>© 2026 NWeb Console. All rights reserved.</div>
+                    <div>© 2026 Huzaifa Asif. All rights reserved.</div>
                     <div className="font-mono-code text-[11px]">v2.6.0 • Enterprise AI Core</div>
                 </div>
             </footer>
