@@ -20,7 +20,7 @@ import {
 const API_BASE =
     import.meta.env.VITE_API_BASE_URL ||
     import.meta.env.REACT_APP_API_BASE_URL ||
-    'https://chatbot-agent-frontent.vercel.app';
+    'https://agentic-ai-website-driver.vercel.app/';
 
 const ALLOWED_PLANS = new Set(['silver', 'golden']);
 
