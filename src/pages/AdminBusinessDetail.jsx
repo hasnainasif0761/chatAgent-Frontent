@@ -124,7 +124,8 @@ export default function BusinessesPage({ initialSelectedBusiness = null, onClear
                 fetchBusinesses();
                 if (selectedBusiness?._id === userId) closeProfileModal();
             }
-        } catch (_) {
+        } catch (err) {
+            console.log("Ya err",err)
             toast.error('Action failed.');
         }
     };
@@ -547,7 +548,7 @@ export default function BusinessesPage({ initialSelectedBusiness = null, onClear
                                             </div>
                                             {historyItem.slip ? (
                                                 <a
-                                                    href={`https://agentic-ai-website-driver.vercel.app/${historyItem.slip}`}
+                                                    href={`http://localhost:5000/${historyItem.slip}`}
                                                     target="_blank"
                                                     rel="noreferrer"
                                                     className="px-3 py-1.5 bg-primary text-primary-foreground font-bold rounded-lg text-xs hover:opacity-90"
@@ -569,7 +570,7 @@ export default function BusinessesPage({ initialSelectedBusiness = null, onClear
                                         <span className="text-muted-foreground ml-2 text-[11px]">(Active Payment Slip)</span>
                                     </div>
                                     <a
-                                        href={`https://agentic-ai-website-driver.vercel.app/${selectedBusiness.paymentSlip}`}
+                                        href={`http://localhost:5000/${selectedBusiness.paymentSlip}`}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="px-3 py-1.5 bg-primary text-primary-foreground font-bold rounded-lg text-xs hover:opacity-90"
