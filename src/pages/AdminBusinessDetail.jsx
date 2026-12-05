@@ -126,6 +126,7 @@ export default function BusinessesPage({ initialSelectedBusiness = null, onClear
             }
         } catch (err) {
             console.log("Ya err",err)
+            
             toast.error('Action failed.');
         }
     };
